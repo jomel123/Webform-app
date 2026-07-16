@@ -114,7 +114,6 @@ make migrate-down     # roll back one migration
 make migrate-version  # show current version
 ```
 
-Migrations are split into 13 incremental steps:
 
 | # | Migration | Purpose |
 |---|-----------|---------|
