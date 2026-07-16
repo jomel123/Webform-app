@@ -1,0 +1,253 @@
+openapi: 3.0.3
+info:
+  title: Webform Platform API
+  description: Multi-tenant form builder with immutable versioning and server-side validation.
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:8080
+    description: Local development
+
+paths:
+  /health:
+    get:
+      summary: Liveness probe
+      tags: [System]
+      responses:
+        "200":
+          description: Service is alive
+
+  /ready:
+    get:
+      summary: Readiness probe (includes DB check)
+      tags: [System]
+      responses:
+        "200":
+          description: Service is ready
+        "503":
+          description: Database unavailable
+
+  /metrics:
+    get:
+      summary: Basic runtime metrics
+      tags: [System]
+      responses:
+        "200":
+          description: Metrics payload
+
+  /api/v1/forms:
+    post:
+      summary: Create a new form
+      tags: [Forms]
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateFormRequest"
+      responses:
+        "201":
+          description: Form created
+
+  /api/v1/forms/{formID}:
+    get:
+      summary: Get form by ID
+      tags: [Forms]
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - $ref: "#/components/parameters/FormID"
+      responses:
+        "200":
+          description: Form details
+    put:
+      summary: Update form draft
+      tags: [Forms]
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - $ref: "#/components/parameters/FormID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateFormRequest"
+      responses:
+        "200":
+          description: Form updated
+
+  /api/v1/forms/{formID}/publish:
+    post:
+      summary: Publish form (creates immutable version)
+      tags: [Forms]
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - $ref: "#/components/parameters/FormID"
+      responses:
+        "200":
+          description: Published version
+
+  /api/v1/forms/{formID}/versions:
+    get:
+      summary: List all published versions
+      tags: [Forms]
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - $ref: "#/components/parameters/FormID"
+      responses:
+        "200":
+          description: Version history
+
+  /api/v1/forms/{formID}/submissions:
+    get:
+      summary: List submissions (paginated)
+      tags: [Submissions]
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - $ref: "#/components/parameters/FormID"
+        - name: page
+          in: query
+          schema:
+            type: integer
+        - name: page_size
+          in: query
+          schema:
+            type: integer
+        - name: field
+          in: query
+          schema:
+            type: string
+        - name: value
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Paginated submissions
+
+  /api/v1/forms/{formID}/submissions/export:
+    get:
+      summary: Export submissions as CSV
+      tags: [Submissions]
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - $ref: "#/components/parameters/FormID"
+      responses:
+        "200":
+          description: CSV file
+
+  /api/v1/audit-logs:
+    get:
+      summary: List audit logs for the authenticated account
+      tags: [Audit]
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+      responses:
+        "200":
+          description: Audit log entries
+
+  /public/forms/{formID}:
+    get:
+      summary: Get published form definition (public)
+      tags: [Public]
+      parameters:
+        - $ref: "#/components/parameters/FormID"
+      responses:
+        "200":
+          description: Sanitized form definition
+
+  /public/forms/{formID}/submit:
+    post:
+      summary: Submit form data (public)
+      tags: [Public]
+      parameters:
+        - $ref: "#/components/parameters/FormID"
+        - name: Idempotency-Key
+          in: header
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "201":
+          description: Submission created
+        "422":
+          description: Validation errors
+
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+
+  parameters:
+    FormID:
+      name: formID
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  schemas:
+    CreateFormRequest:
+      type: object
+      required: [name, definition]
+      properties:
+        name:
+          type: string
+        definition:
+          $ref: "#/components/schemas/FormDefinition"
+
+    UpdateFormRequest:
+      type: object
+      required: [name, definition]
+      properties:
+        name:
+          type: string
+        definition:
+          $ref: "#/components/schemas/FormDefinition"
+
+    FormDefinition:
+      type: object
+      properties:
+        fields:
+          type: array
+          items:
+            $ref: "#/components/schemas/FieldDefinition"
+
+    FieldDefinition:
+      type: object
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+          enum: [text, email, number, select, multi_select, radio, checkbox, date]
+        label:
+          type: string
+        required:
+          type: boolean
+        options:
+          type: array
+          items:
+            type: string
